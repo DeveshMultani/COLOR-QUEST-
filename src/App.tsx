@@ -57,6 +57,7 @@ import { ColorInspector } from './components/ColorInspector.tsx';
 import { VictoryModal } from './components/VictoryModal.tsx';
 import { ColorTheoryModal } from './components/ColorTheoryModal.tsx';
 import { ExportArtworkModal } from './components/ExportArtworkModal.tsx';
+import { SupportCreatorModal } from './components/SupportCreatorModal.tsx';
 
 function getInitialTheme(): ThemeMode {
   try {
@@ -166,6 +167,7 @@ export default function App() {
   const [isInspectorOpen, setIsInspectorOpen] = useState<boolean>(false);
   const [isHelpOpen, setIsHelpOpen] = useState<boolean>(false);
   const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
+  const [isSupportOpen, setIsSupportOpen] = useState<boolean>(false);
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [isRegenerating, setIsRegenerating] = useState<boolean>(false);
   const actionLockRef = useRef<boolean>(false);
@@ -860,6 +862,7 @@ export default function App() {
             onOpenGallery={handleOpenGallery}
             savedCount={galleryArtworks.length}
             onOpenHelp={() => setIsHelpOpen(true)}
+            onOpenSupport={() => setIsSupportOpen(true)}
             theme={theme}
             onToggleTheme={handleToggleTheme}
             isMuted={isMuted}
@@ -913,6 +916,7 @@ export default function App() {
             onBack={() => setScreen('home')}
             onCreateNew={() => setScreen('upload')}
             onDeleteArtwork={handleDeleteArtwork}
+            onOpenSupport={() => setIsSupportOpen(true)}
             theme={theme}
             onToggleTheme={handleToggleTheme}
           />
@@ -951,6 +955,7 @@ export default function App() {
             }}
             onOpenGallery={handleOpenGallery}
             onOpenHelp={() => setIsHelpOpen(true)}
+            onOpenSupport={() => setIsSupportOpen(true)}
             onOpenExport={() => setIsExportOpen(true)}
             onReturnToTitle={() => {
               setScreen('home');
@@ -1240,6 +1245,9 @@ export default function App() {
 
       {/* Educational Color Theory Field Guide Modal */}
       <ColorTheoryModal isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
+
+      {/* Support Creator QR Code Modal */}
+      <SupportCreatorModal isOpen={isSupportOpen} onClose={() => setIsSupportOpen(false)} />
     </div>
   );
 }

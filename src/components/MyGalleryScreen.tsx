@@ -10,6 +10,7 @@ import {
   Check,
   Sun,
   Moon,
+  Heart,
 } from 'lucide-react';
 import type { SavedArtwork, ThemeMode } from '../types/game.ts';
 import { sounds } from '../services/soundEffects.ts';
@@ -19,6 +20,7 @@ interface MyGalleryScreenProps {
   onBack: () => void;
   onCreateNew: () => void;
   onDeleteArtwork: (id: string) => void;
+  onOpenSupport: () => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
 }
@@ -28,6 +30,7 @@ export const MyGalleryScreen: React.FC<MyGalleryScreenProps> = ({
   onBack,
   onCreateNew,
   onDeleteArtwork,
+  onOpenSupport,
   theme,
   onToggleTheme,
 }) => {
@@ -112,6 +115,19 @@ export const MyGalleryScreen: React.FC<MyGalleryScreenProps> = ({
           >
             <Upload className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">New Artwork</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playClick();
+              onOpenSupport();
+            }}
+            className="min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold bg-pink-50 dark:bg-pink-950/30 hover:bg-pink-100 dark:hover:bg-pink-900/40 border border-pink-200 dark:border-pink-800/40 text-pink-700 dark:text-pink-300 flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+            aria-label="Support Creator"
+          >
+            <Heart className="w-4 h-4 fill-current text-pink-600 dark:text-pink-400" />
+            <span className="hidden sm:inline">Support</span>
           </button>
 
           <button

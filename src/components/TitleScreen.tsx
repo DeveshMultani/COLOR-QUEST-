@@ -12,6 +12,7 @@ import {
   Paintbrush,
   ArrowRight,
   Sparkles,
+  Heart,
 } from 'lucide-react';
 import type { PresetImage, ThemeMode } from '../types/game.ts';
 import { PRESETS } from '../game/imageSegmentation.ts';
@@ -24,6 +25,7 @@ interface TitleScreenProps {
   onOpenGallery: () => void;
   savedCount: number;
   onOpenHelp: () => void;
+  onOpenSupport: () => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
   isMuted: boolean;
@@ -58,6 +60,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onOpenGallery,
   savedCount,
   onOpenHelp,
+  onOpenSupport,
   theme,
   onToggleTheme,
   isMuted,
@@ -130,6 +133,19 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           >
             <HelpCircle className="w-4 h-4 text-[#7852C5] dark:text-[#A98CF2]" />
             <span className="hidden md:inline">Field Guide</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playClick();
+              onOpenSupport();
+            }}
+            className="min-h-[40px] sm:min-h-[42px] flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold bg-pink-50 dark:bg-pink-950/30 hover:bg-pink-100 dark:hover:bg-pink-900/40 border border-pink-200 dark:border-pink-800/40 text-pink-700 dark:text-pink-300 transition-colors cursor-pointer whitespace-nowrap"
+            aria-label="Support Creator"
+          >
+            <Heart className="w-4 h-4 fill-current text-pink-600 dark:text-pink-400" />
+            <span className="hidden sm:inline">Support</span>
           </button>
 
           <button

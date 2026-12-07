@@ -20,6 +20,7 @@ import {
   Infinity as InfinityIcon,
   Pause,
   Images,
+  Heart,
 } from 'lucide-react';
 import type {
   GameDifficulty,
@@ -57,6 +58,7 @@ interface GameHUDProps {
   onOpenUpload: () => void;
   onOpenGallery: () => void;
   onOpenHelp: () => void;
+  onOpenSupport: () => void;
   onOpenExport: () => void;
   onReturnToTitle: () => void;
   isMuted: boolean;
@@ -89,6 +91,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onOpenUpload,
   onOpenGallery,
   onOpenHelp,
+  onOpenSupport,
   onOpenExport,
   onReturnToTitle,
   isMuted,
@@ -361,6 +364,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               ) : (
                 <Volume2 className="w-4 h-4 text-[#7852C5] dark:text-[#A98CF2]" />
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playClick();
+                onOpenSupport();
+              }}
+              className="min-h-[42px] px-3 py-2 flex items-center gap-1.5 rounded-xl bg-pink-50 dark:bg-pink-950/30 hover:bg-pink-100 dark:hover:bg-pink-900/40 border border-pink-200 dark:border-pink-800/40 text-pink-700 dark:text-pink-300 text-xs font-semibold cursor-pointer whitespace-nowrap"
+              aria-label="Support Creator"
+            >
+              <Heart className="w-4 h-4 fill-current text-pink-600 dark:text-pink-400" />
+              <span>Support</span>
             </button>
 
             <button
