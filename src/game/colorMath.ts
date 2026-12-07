@@ -1,4 +1,4 @@
-import type { ColorRGB, ColorCMYK, ColorHSV, ColorSwatch, ColorSchemeType } from '../types/game.ts';
+import type { ColorRGB, ColorCMYK, ColorHSV, ColorOKLab, ColorSwatch, ColorSchemeType } from '../types/game.ts';
 
 export function rgbToHex(rgb: ColorRGB): string {
   const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
@@ -85,8 +85,6 @@ export function hsvToRgb(hsv: ColorHSV): ColorRGB {
 
 /**
  * Standard Additive RGB to Subtractive CMYK conversion.
- * Cyan, Magenta, Yellow, blacK (0 to 100%).
- * Accurately handles black (K=100) and ink balance.
  */
 export function rgbToCmyk(rgb: ColorRGB): ColorCMYK {
   const rNorm = Math.max(0, Math.min(255, rgb.r)) / 255;
@@ -131,6 +129,69 @@ export function cmykToRgb(cmyk: ColorCMYK): ColorRGB {
   };
 }
 
+function srgbToLinear(c: number): number {
+  const v = Math.max(0, Math.min(255, c)) / 255;
+  return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+}
+
+function linearToSrgb(c: number): number {
+  const clamped = Math.max(0, Math.min(1, c));
+  const v = clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+  return Math.round(v * 255);
+}
+
+/**
+ * Converts sRGB to Bjorn Ottosson's perceptual OKLab color space.
+ */
+export function rgbToOklab(rgb: ColorRGB): ColorOKLab {
+  const r = srgbToLinear(rgb.r);
+  const g = srgbToLinear(rgb.g);
+  const b = srgbToLinear(rgb.b);
+
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+
+  return {
+    L: 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+    a: 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+    b: 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+  };
+}
+
+/**
+ * Converts OKLab back to clamped sRGB.
+ */
+export function oklabToRgb(lab: ColorOKLab): ColorRGB {
+  const l_ = lab.L + 0.3963377774 * lab.a + 0.2158037573 * lab.b;
+  const m_ = lab.L - 0.1055613458 * lab.a - 0.0638541728 * lab.b;
+  const s_ = lab.L - 0.0894841775 * lab.a - 1.2914855480 * lab.b;
+
+  const l = l_ * l_ * l_;
+  const m = m_ * m_ * m_;
+  const s = s_ * s_ * s_;
+
+  const r = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  const g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  const b = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+
+  return {
+    r: linearToSrgb(r),
+    g: linearToSrgb(g),
+    b: linearToSrgb(b),
+  };
+}
+
+/**
+ * Perceptual Euclidean distance in OKLab (scaled roughly 0..100 for ergonomics).
+ */
+export function oklabDistance(c1: ColorOKLab, c2: ColorOKLab): number {
+  const dL = c1.L - c2.L;
+  const da = c1.a - c2.a;
+  const db = c1.b - c2.b;
+  return Math.sqrt(dL * dL + da * da + db * db) * 100;
+}
+
 /**
  * Documented Warm classification:
  * Hues in [330, 360] or [0, 80] (Crimson, Red, Orange, Amber, Warm Yellow).
@@ -151,7 +212,6 @@ export function isCoolHue(hue: number): boolean {
 
 /**
  * Redmean perceptual color distance metric.
- * Excellent approximation of human vision color discrimination without heavy CIEDE2000 matrices.
  */
 export function colorDistance(c1: ColorRGB, c2: ColorRGB): number {
   const rMean = (c1.r + c2.r) / 2;
@@ -188,7 +248,6 @@ export function getColorName(rgb: ColorRGB): string {
     return 'Deep Charcoal';
   }
 
-  // Hue naming
   if (h >= 345 || h < 12) {
     if (v < 45) return 'Crimson Shadow';
     if (s < 50) return 'Rose Quartz';
@@ -234,7 +293,7 @@ export function createSwatch(rgb: ColorRGB, id: string): ColorSwatch {
   const hsv = rgbToHsv(rgb);
   const isWarm = isWarmHue(hsv.h);
   const name = getColorName(rgb);
-  
+
   const tempDesc = isWarm ? 'Warm radiant tone' : 'Cool serene tone';
   const desc = `${name} (${tempDesc}) · Hue ${hsv.h}° at ${hsv.s}% saturation.`;
 
@@ -251,13 +310,10 @@ export function createSwatch(rgb: ColorRGB, id: string): ColorSwatch {
 }
 
 /**
- * Generates an educational palette according to one of the 5 requested colour schemes.
- * 1. Monochromatic: One base hue with variations in saturation and value.
- * 2. Complementary: Two hues opposite each other on the 360° colour wheel.
- * 3. Analogous: Three neighboring hues around the selected dominant hue (+/- 30°).
- * 4. Warm: Palette mapped to warm hue spectrum [330°-360°] U [0°-80°].
- * 5. Cool: Palette mapped to cool hue spectrum [90°-270°].
- * Plus preserves original natural palette.
+ * Generates an educational palette according to one of the 5 requested colour schemes,
+ * plus preserves original extracted palette when scheme === 'original'.
+ * Picks the most chromatic dominant swatch as the harmony anchor so neutral backgrounds
+ * never force monochromatic/complementary palettes to default hue 0.
  */
 export function generateHarmonicPalette(
   dominantSwatches: ColorSwatch[],
@@ -274,28 +330,33 @@ export function generateHarmonicPalette(
   }
 
   if (scheme === 'original') {
-    return dominantSwatches.slice(0, targetCount);
+    return dominantSwatches.slice(0, Math.max(dominantSwatches.length, targetCount));
   }
 
-  const primary = dominantSwatches[0];
-  const baseH = primary.hsv.h;
-  const baseS = primary.hsv.s > 20 ? primary.hsv.s : 75;
-  const baseV = primary.hsv.v > 30 ? primary.hsv.v : 80;
+  // Pick most vibrant chromatic swatch as root hue anchor (avoiding neutral white/black)
+  const primary =
+    [...dominantSwatches].sort((a, b) => b.hsv.s * b.hsv.v - a.hsv.s * a.hsv.v)[0] ||
+    dominantSwatches[0];
+  const baseH = primary.hsv.s >= 12 ? primary.hsv.h : 258;
+  const baseS = primary.hsv.s > 22 ? Math.min(90, primary.hsv.s) : 72;
+  const baseV = primary.hsv.v > 35 && primary.hsv.v < 94 ? primary.hsv.v : 78;
 
+  const actualCount = Math.max(2, Math.min(8, targetCount));
   const result: ColorSwatch[] = [];
 
   switch (scheme) {
     case 'monochromatic': {
-      // 1 base hue with variations in saturation and value
       const steps = [
-        { s: Math.max(15, baseS - 35), v: Math.min(95, baseV + 20) }, // highlight/tint
-        { s: baseS, v: baseV },                                       // pure base
-        { s: Math.min(95, baseS + 15), v: Math.max(30, baseV - 25) }, // tone
-        { s: Math.max(40, baseS - 10), v: Math.max(20, baseV - 45) }, // shadow/shade
-        { s: Math.max(10, baseS - 45), v: Math.min(98, baseV + 30) }, // pale tint
-        { s: Math.min(100, baseS + 20), v: Math.max(15, baseV - 60) },// deep shade
+        { s: Math.max(10, baseS - 48), v: Math.min(97, baseV + 20) },
+        { s: Math.max(22, baseS - 25), v: Math.min(92, baseV + 12) },
+        { s: baseS, v: baseV },
+        { s: Math.min(95, baseS + 10), v: Math.max(36, baseV - 20) },
+        { s: Math.max(40, baseS - 5), v: Math.max(24, baseV - 42) },
+        { s: Math.min(100, baseS + 15), v: Math.max(15, baseV - 58) },
+        { s: Math.max(8, baseS - 55), v: 98 },
+        { s: Math.min(98, baseS + 18), v: 20 },
       ];
-      for (let i = 0; i < Math.min(targetCount, steps.length); i++) {
+      for (let i = 0; i < Math.min(actualCount, steps.length); i++) {
         const rgb = hsvToRgb({ h: baseH, s: steps[i].s, v: steps[i].v });
         result.push(createSwatch(rgb, `mono-${i + 1}`));
       }
@@ -303,18 +364,19 @@ export function generateHarmonicPalette(
     }
 
     case 'complementary': {
-      // 2 hues opposite each other on the colour wheel: baseH & (baseH + 180)%360
       const compH = (baseH + 180) % 360;
       const hues = [baseH, compH];
       const variations = [
         { hueIdx: 0, s: baseS, v: baseV },
         { hueIdx: 1, s: baseS, v: baseV },
-        { hueIdx: 0, s: Math.max(20, baseS - 30), v: Math.min(95, baseV + 15) },
-        { hueIdx: 1, s: Math.max(20, baseS - 30), v: Math.min(95, baseV + 15) },
-        { hueIdx: 0, s: Math.min(95, baseS + 10), v: Math.max(30, baseV - 30) },
-        { hueIdx: 1, s: Math.min(95, baseS + 10), v: Math.max(30, baseV - 30) },
+        { hueIdx: 0, s: Math.max(18, baseS - 35), v: Math.min(96, baseV + 16) },
+        { hueIdx: 1, s: Math.max(18, baseS - 35), v: Math.min(96, baseV + 16) },
+        { hueIdx: 0, s: Math.min(95, baseS + 10), v: Math.max(28, baseV - 30) },
+        { hueIdx: 1, s: Math.min(95, baseS + 10), v: Math.max(28, baseV - 30) },
+        { hueIdx: 0, s: Math.max(12, baseS - 50), v: 95 },
+        { hueIdx: 1, s: Math.min(98, baseS + 14), v: 22 },
       ];
-      for (let i = 0; i < Math.min(targetCount, variations.length); i++) {
+      for (let i = 0; i < Math.min(actualCount, variations.length); i++) {
         const v = variations[i];
         const rgb = hsvToRgb({ h: hues[v.hueIdx], s: v.s, v: v.v });
         result.push(createSwatch(rgb, `comp-${i + 1}`));
@@ -323,19 +385,20 @@ export function generateHarmonicPalette(
     }
 
     case 'analogous': {
-      // 3 neighbouring hues around selected dominant hue: (H - 35), H, (H + 35)
-      const hLeft = ((baseH - 35) + 360) % 360;
+      const hLeft = (baseH - 34 + 360) % 360;
       const hCenter = baseH;
-      const hRight = (baseH + 35) % 360;
+      const hRight = (baseH + 34) % 360;
       const triplets = [
         { h: hLeft, s: baseS, v: baseV },
         { h: hCenter, s: baseS, v: baseV },
         { h: hRight, s: baseS, v: baseV },
-        { h: hLeft, s: Math.max(25, baseS - 25), v: Math.min(95, baseV + 15) },
-        { h: hCenter, s: Math.min(95, baseS + 10), v: Math.max(35, baseV - 25) },
-        { h: hRight, s: Math.max(30, baseS - 15), v: Math.min(90, baseV + 10) },
+        { h: hLeft, s: Math.max(20, baseS - 30), v: Math.min(96, baseV + 16) },
+        { h: hCenter, s: Math.min(95, baseS + 10), v: Math.max(30, baseV - 28) },
+        { h: hRight, s: Math.max(24, baseS - 20), v: Math.min(92, baseV + 12) },
+        { h: hCenter, s: Math.max(12, baseS - 45), v: 96 },
+        { h: hLeft, s: Math.min(95, baseS + 12), v: 24 },
       ];
-      for (let i = 0; i < Math.min(targetCount, triplets.length); i++) {
+      for (let i = 0; i < Math.min(actualCount, triplets.length); i++) {
         const t = triplets[i];
         const rgb = hsvToRgb({ h: t.h, s: t.s, v: t.v });
         result.push(createSwatch(rgb, `ana-${i + 1}`));
@@ -344,31 +407,44 @@ export function generateHarmonicPalette(
     }
 
     case 'warm': {
-      // Warm spectrum: [330-360] or [0-80] (reds, oranges, warm yellows, golds)
-      const warmHues = [355, 18, 38, 52, 10, 338];
-      for (let i = 0; i < Math.min(targetCount, warmHues.length); i++) {
-        const h = warmHues[i];
-        const s = Math.min(95, Math.max(45, baseS + (i % 2 === 0 ? 5 : -15)));
-        const v = Math.min(95, Math.max(50, baseV + (i % 2 === 0 ? -10 : 15)));
-        const rgb = hsvToRgb({ h, s, v });
+      const warmSpecs = [
+        { h: 355, s: 78, v: 86 },
+        { h: 18, s: 82, v: 92 },
+        { h: 38, s: 76, v: 95 },
+        { h: 52, s: 52, v: 97 },
+        { h: 8, s: 86, v: 58 },
+        { h: 338, s: 70, v: 68 },
+        { h: 28, s: 35, v: 96 },
+        { h: 2, s: 88, v: 36 },
+      ];
+      for (let i = 0; i < Math.min(actualCount, warmSpecs.length); i++) {
+        const w = warmSpecs[i];
+        const rgb = hsvToRgb({ h: w.h, s: w.s, v: w.v });
         result.push(createSwatch(rgb, `warm-${i + 1}`));
       }
       break;
     }
 
     case 'cool': {
-      // Cool spectrum: [90-270] (emerald green, teal, sky cyan, sapphire blue, cobalt)
-      const coolHues = [140, 175, 198, 220, 245, 120];
-      for (let i = 0; i < Math.min(targetCount, coolHues.length); i++) {
-        const h = coolHues[i];
-        const s = Math.min(95, Math.max(45, baseS + (i % 2 === 0 ? 5 : -15)));
-        const v = Math.min(95, Math.max(50, baseV + (i % 2 === 0 ? -10 : 15)));
-        const rgb = hsvToRgb({ h, s, v });
+      const coolSpecs = [
+        { h: 145, s: 72, v: 78 },
+        { h: 178, s: 76, v: 82 },
+        { h: 202, s: 74, v: 92 },
+        { h: 224, s: 78, v: 74 },
+        { h: 248, s: 68, v: 64 },
+        { h: 192, s: 32, v: 96 },
+        { h: 230, s: 82, v: 38 },
+        { h: 122, s: 64, v: 60 },
+      ];
+      for (let i = 0; i < Math.min(actualCount, coolSpecs.length); i++) {
+        const c = coolSpecs[i];
+        const rgb = hsvToRgb({ h: c.h, s: c.s, v: c.v });
         result.push(createSwatch(rgb, `cool-${i + 1}`));
       }
       break;
     }
   }
 
-  return result;
+  // Order from lightest tint to deepest shadow so light areas remain bright across scheme switches
+  return result.sort((a, b) => rgbToOklab(b.rgb).L - rgbToOklab(a.rgb).L);
 }

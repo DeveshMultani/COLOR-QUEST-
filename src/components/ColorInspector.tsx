@@ -17,9 +17,9 @@ export const ColorInspector: React.FC<ColorInspectorProps> = ({
 }) => {
   if (!swatch) {
     return (
-      <div className="bg-[#1C1A18] border border-[#2A2723] rounded-xl p-4 text-[#8C867B] text-xs flex items-center gap-2">
-        <Info className="w-4 h-4 text-[#8C867B] shrink-0" />
-        <span>Select any palette swatch to inspect its optical channels and coordinates.</span>
+      <div className="bg-white dark:bg-[#18181C] border border-[#DFDBD0] dark:border-[#2D2D36] rounded-xl p-4 text-[#57534E] dark:text-[#9E9A92] text-xs flex items-center gap-2">
+        <Info className="w-4 h-4 shrink-0" />
+        <span>Select any palette swatch to inspect its RGB, CMYK, and HSV coordinates.</span>
       </div>
     );
   }
@@ -27,12 +27,12 @@ export const ColorInspector: React.FC<ColorInspectorProps> = ({
   const { rgb, cmyk, hsv, isWarm, name, hex, description } = swatch;
 
   return (
-    <div className="bg-[#1C1A18] border border-[#2A2723] rounded-2xl p-4 text-[#F5F2EB] shadow-xl relative">
+    <div className="bg-white dark:bg-[#232630] border border-[#E3DFD7] dark:border-[#323644] rounded-2xl p-4 text-[#24212B] dark:text-[#F8F8FA] shadow-lg relative">
       {onClose && (
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-3 right-3 p-1.5 rounded-lg hover:bg-[#282521] text-[#8C867B] hover:text-[#F5F2EB] transition-colors cursor-pointer"
+          className="absolute top-3 right-3 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-[#EFECE6] dark:hover:bg-[#1B1E27] text-[#77717C] dark:text-[#ACADBB] transition-colors cursor-pointer"
           aria-label="Close Inspector"
         >
           <X className="w-4 h-4" />
@@ -40,109 +40,107 @@ export const ColorInspector: React.FC<ColorInspectorProps> = ({
       )}
 
       {/* Header swatch presentation */}
-      <div className="flex items-center gap-3.5 mb-4">
+      <div className="flex items-center gap-3.5 mb-4 pr-8">
         <div
-          className="w-12 h-12 rounded-xl shadow-inner border border-white/20 shrink-0"
+          className="w-12 h-12 rounded-xl shadow-inner border border-black/15 dark:border-white/20 shrink-0"
           style={{ backgroundColor: hex }}
         />
         <div>
-          <div className="flex items-center gap-2">
-            <h3 className="font-semibold text-sm text-[#F5F2EB]">{name}</h3>
-            <span className="text-[11px] text-[#A8A296]">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="font-semibold text-sm">{name}</h3>
+            <span className="text-[11px] text-[#77717C] dark:text-[#ACADBB]">
               {isWarm ? 'Warm Spectrum' : 'Cool Spectrum'}
             </span>
           </div>
-          <div className="text-xs font-mono text-[#D49A5B] mt-0.5">{hex}</div>
+          <div className="text-xs font-mono text-[#7852C5] dark:text-[#A98CF2] mt-0.5">{hex}</div>
         </div>
       </div>
 
       {/* Model Channel Matrices */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-        {/* RGB Additive Panel */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 mb-3">
         <div
           className={`p-3 rounded-xl border ${
             activeModel === 'rgb'
-              ? 'bg-[#22201D] border-[#443E36]'
-              : 'bg-[#141312] border-[#24221E]'
+              ? 'bg-[#F7F5F1] dark:bg-[#1B1E27] border-[#7852C5]/55 dark:border-[#A98CF2]/55'
+              : 'bg-[#F7F5F1]/60 dark:bg-[#15171D] border-[#E3DFD7] dark:border-[#323644]'
           }`}
         >
-          <div className="flex items-center justify-between text-[11px] font-medium text-[#8C867B] mb-2">
+          <div className="flex items-center justify-between text-[11px] font-medium text-[#77717C] dark:text-[#ACADBB] mb-2">
             <span>Additive Light (RGB)</span>
-            <span className="text-[10px] text-[#6E685E]">0-255</span>
+            <span className="text-[10px] font-mono">0–255</span>
           </div>
           <div className="space-y-1.5 font-mono text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-[#E07A5F] font-medium">Red</span>
+              <span className="text-rose-600 dark:text-rose-400 font-semibold">Red</span>
               <div className="flex items-center gap-2">
-                <div className="w-16 h-1.5 bg-[#141312] rounded-full overflow-hidden border border-[#2D2A26]">
-                  <div className="h-full bg-[#E07A5F]" style={{ width: `${(rgb.r / 255) * 100}%` }} />
+                <div className="w-16 h-1.5 bg-[#E3DFD7] dark:bg-[#15171D] rounded-full overflow-hidden">
+                  <div className="h-full bg-rose-500" style={{ width: `${(rgb.r / 255) * 100}%` }} />
                 </div>
-                <span className="tabular-nums text-[#D6D0C2] w-8 text-right">{rgb.r}</span>
+                <span className="tabular-nums w-8 text-right">{rgb.r}</span>
               </div>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#6E9484] font-medium">Green</span>
+              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Green</span>
               <div className="flex items-center gap-2">
-                <div className="w-16 h-1.5 bg-[#141312] rounded-full overflow-hidden border border-[#2D2A26]">
-                  <div className="h-full bg-[#6E9484]" style={{ width: `${(rgb.g / 255) * 100}%` }} />
+                <div className="w-16 h-1.5 bg-[#E3DFD7] dark:bg-[#15171D] rounded-full overflow-hidden">
+                  <div className="h-full bg-emerald-500" style={{ width: `${(rgb.g / 255) * 100}%` }} />
                 </div>
-                <span className="tabular-nums text-[#D6D0C2] w-8 text-right">{rgb.g}</span>
+                <span className="tabular-nums w-8 text-right">{rgb.g}</span>
               </div>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#5B7B9A] font-medium">Blue</span>
+              <span className="text-sky-600 dark:text-sky-400 font-semibold">Blue</span>
               <div className="flex items-center gap-2">
-                <div className="w-16 h-1.5 bg-[#141312] rounded-full overflow-hidden border border-[#2D2A26]">
-                  <div className="h-full bg-[#5B7B9A]" style={{ width: `${(rgb.b / 255) * 100}%` }} />
+                <div className="w-16 h-1.5 bg-[#E3DFD7] dark:bg-[#15171D] rounded-full overflow-hidden">
+                  <div className="h-full bg-sky-500" style={{ width: `${(rgb.b / 255) * 100}%` }} />
                 </div>
-                <span className="tabular-nums text-[#D6D0C2] w-8 text-right">{rgb.b}</span>
+                <span className="tabular-nums w-8 text-right">{rgb.b}</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* CMYK Subtractive Panel */}
         <div
           className={`p-3 rounded-xl border ${
             activeModel === 'cmyk'
-              ? 'bg-[#22201D] border-[#443E36]'
-              : 'bg-[#141312] border-[#24221E]'
+              ? 'bg-[#F7F5F1] dark:bg-[#1B1E27] border-[#7852C5]/55 dark:border-[#A98CF2]/55'
+              : 'bg-[#F7F5F1]/60 dark:bg-[#15171D] border-[#E3DFD7] dark:border-[#323644]'
           }`}
         >
-          <div className="flex items-center justify-between text-[11px] font-medium text-[#8C867B] mb-2">
+          <div className="flex items-center justify-between text-[11px] font-medium text-[#77717C] dark:text-[#ACADBB] mb-2">
             <span>Subtractive Pigment (CMYK)</span>
-            <span className="text-[10px] text-[#6E685E]">0-100%</span>
+            <span className="text-[10px] font-mono">0–100%</span>
           </div>
           <div className="space-y-1 font-mono text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-[#38BDF8]">Cyan</span>
-              <span className="tabular-nums text-[#D6D0C2]">{cmyk.c}%</span>
+              <span className="text-sky-600 dark:text-sky-400 font-semibold">Cyan</span>
+              <span className="tabular-nums">{cmyk.c}%</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#F472B6]">Magenta</span>
-              <span className="tabular-nums text-[#D6D0C2]">{cmyk.m}%</span>
+              <span className="text-pink-600 dark:text-pink-400 font-semibold">Magenta</span>
+              <span className="tabular-nums">{cmyk.m}%</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#FBBF24]">Yellow</span>
-              <span className="tabular-nums text-[#D6D0C2]">{cmyk.y}%</span>
+              <span className="text-amber-600 dark:text-amber-400 font-semibold">Yellow</span>
+              <span className="tabular-nums">{cmyk.y}%</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#A1A1AA]">Key (Black)</span>
-              <span className="tabular-nums text-[#D6D0C2]">{cmyk.k}%</span>
+              <span className="text-[#77717C] dark:text-[#ACADBB] font-semibold">Key (Black)</span>
+              <span className="tabular-nums">{cmyk.k}%</span>
             </div>
           </div>
         </div>
       </div>
 
       {/* HSV Wheel Coordinate Footnote */}
-      <div className="p-2.5 bg-[#141312] border border-[#24221E] rounded-xl flex items-center justify-between text-xs font-mono text-[#8C867B]">
-        <span>Hue: <strong className="text-[#F5F2EB]">{Math.round(hsv.h)}°</strong></span>
-        <span>Saturation: <strong className="text-[#F5F2EB]">{Math.round(hsv.s)}%</strong></span>
-        <span>Brightness: <strong className="text-[#F5F2EB]">{Math.round(hsv.v)}%</strong></span>
+      <div className="p-2.5 bg-[#F7F5F1] dark:bg-[#15171D] border border-[#E3DFD7] dark:border-[#323644] rounded-xl flex items-center justify-between text-xs font-mono text-[#77717C] dark:text-[#ACADBB]">
+        <span>Hue: <strong className="text-[#24212B] dark:text-[#F8F8FA]">{Math.round(hsv.h)}°</strong></span>
+        <span>Sat: <strong className="text-[#24212B] dark:text-[#F8F8FA]">{Math.round(hsv.s)}%</strong></span>
+        <span>Val: <strong className="text-[#24212B] dark:text-[#F8F8FA]">{Math.round(hsv.v)}%</strong></span>
       </div>
 
       {description && (
-        <p className="text-xs text-[#8C867B] mt-2.5 leading-relaxed">
+        <p className="text-xs text-[#77717C] dark:text-[#ACADBB] mt-2.5 leading-relaxed">
           {description}
         </p>
       )}

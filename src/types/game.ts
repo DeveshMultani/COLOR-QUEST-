@@ -17,6 +17,12 @@ export interface ColorHSV {
   v: number; // 0 to 100 percent
 }
 
+export interface ColorOKLab {
+  L: number; // 0 to 1
+  a: number; // ~ -0.4 to 0.4
+  b: number; // ~ -0.4 to 0.4
+}
+
 export interface ColorSwatch {
   id: string;
   name: string;
@@ -40,7 +46,34 @@ export type ColorModelMode = 'rgb' | 'cmyk';
 
 export type GameDifficulty = 'easy' | 'medium' | 'hard';
 
-export type TimerMode = 'countdown' | 'stopwatch';
+export type TimerMode = 'adaptive' | 'untimed' | 'stopwatch';
+
+export type ThemeMode = 'dark' | 'light';
+
+export type AppScreen =
+  | 'home'
+  | 'upload'
+  | 'customize'
+  | 'playing'
+  | 'paused'
+  | 'victory'
+  | 'gallery';
+
+export type CropAspectPreset = 'original' | '1:1' | '4:3' | '16:9';
+
+export type CropFitMode = 'cover' | 'contain';
+
+export interface SegmentationQualityReport {
+  regionCount: number;
+  distinctPaletteColors: number;
+  sourceChromaticColors: number;
+  sourceHasMultiColor: boolean;
+  largestRegionShare: number;
+  hasColorCollapse: boolean;
+  recoveredFromCollapse: boolean;
+  passed: boolean;
+  warnings: string[];
+}
 
 export interface RegionData {
   id: number;
@@ -50,9 +83,11 @@ export interface RegionData {
   filledColorHex: string | null;
   isCorrect: boolean;
   pixelCount: number;
-  centerX: number; // 0 to 1 relative or pixel
+  centerX: number; // In processing canvas pixels
   centerY: number;
   bbox: { minX: number; minY: number; maxX: number; maxY: number };
+  /** Smoothed SVG path data (in processing coordinates) for resolution-independent crisp rendering & export */
+  svgPath?: string;
 }
 
 export interface PaintAction {
@@ -60,6 +95,7 @@ export interface PaintAction {
   previousColorHex: string | null;
   newColorHex: string;
   wasCorrect: boolean;
+  wasPreviouslyCorrect: boolean;
   pointsEarned: number;
 }
 
@@ -82,4 +118,22 @@ export interface PresetImage {
   svgDataUri: string;
   width: number;
   height: number;
+}
+
+export interface SavedArtwork {
+  id: string;
+  title: string;
+  createdAt: string;
+  thumbnailDataUrl: string;
+  artworkDataUrl: string;
+  sourceImageUrl?: string | null;
+  difficulty: GameDifficulty;
+  colorScheme: ColorSchemeType;
+  colorModel: ColorModelMode;
+  regionCount: number;
+  distinctColors: number;
+  score: number;
+  elapsedSeconds: number;
+  timerMode: TimerMode;
+  accuracy: number;
 }

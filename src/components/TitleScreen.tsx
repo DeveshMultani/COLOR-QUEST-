@@ -1,86 +1,152 @@
 import React, { useEffect, useState } from 'react';
-import { Play, Image as ImageIcon, Volume2, VolumeX, HelpCircle, Palette, Sparkles, Sliders } from 'lucide-react';
-import type { GameDifficulty, ColorModelMode, PresetImage } from '../types/game.ts';
+import {
+  Play,
+  Upload,
+  Volume2,
+  VolumeX,
+  HelpCircle,
+  Sun,
+  Moon,
+  Images,
+  SlidersHorizontal,
+  Paintbrush,
+  ArrowRight,
+  Sparkles,
+} from 'lucide-react';
+import type { PresetImage, ThemeMode } from '../types/game.ts';
 import { PRESETS } from '../game/imageSegmentation.ts';
 import { sounds } from '../services/soundEffects.ts';
 
 interface TitleScreenProps {
-  onStart: (preset: PresetImage | null, difficulty: GameDifficulty, model: ColorModelMode) => void;
-  onOpenUpload: () => void;
+  onStartUpload: () => void;
+  onSelectPresetForCustomize: (preset: PresetImage) => void;
+  onQuickStartPreset: (preset: PresetImage) => void;
+  onOpenGallery: () => void;
+  savedCount: number;
   onOpenHelp: () => void;
-  selectedDifficulty: GameDifficulty;
-  onSelectDifficulty: (d: GameDifficulty) => void;
-  selectedModel: ColorModelMode;
-  onSelectModel: (m: ColorModelMode) => void;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   isMuted: boolean;
   onToggleMute: () => void;
 }
 
+const HOW_IT_WORKS = [
+  {
+    step: '01',
+    title: 'Upload & Frame',
+    desc: 'Drop any photograph, portrait, landscape, or illustration and frame its aspect ratio.',
+    icon: Upload,
+  },
+  {
+    step: '02',
+    title: 'Tune Harmony & Detail',
+    desc: 'Inspect a live puzzle preview across Easy, Medium, or Hard complexity and RGB/CMYK schemes.',
+    icon: SlidersHorizontal,
+  },
+  {
+    step: '03',
+    title: 'Paint & Reveal',
+    desc: 'Hover regions for watercolor pigment cues, match swatches cleanly, and export in high resolution.',
+    icon: Paintbrush,
+  },
+];
+
 export const TitleScreen: React.FC<TitleScreenProps> = ({
-  onStart,
-  onOpenUpload,
+  onStartUpload,
+  onSelectPresetForCustomize,
+  onQuickStartPreset,
+  onOpenGallery,
+  savedCount,
   onOpenHelp,
-  selectedDifficulty,
-  onSelectDifficulty,
-  selectedModel,
-  onSelectModel,
+  theme,
+  onToggleTheme,
   isMuted,
   onToggleMute,
 }) => {
   const [selectedPresetId, setSelectedPresetId] = useState<string>(PRESETS[0].id);
+  const activePreset = PRESETS.find(p => p.id === selectedPresetId) || PRESETS[0];
 
-  // Keyboard listener: Enter / Space starts the game
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        const preset = PRESETS.find(p => p.id === selectedPresetId) || PRESETS[0];
         sounds.playClick();
-        onStart(preset, selectedDifficulty, selectedModel);
+        onSelectPresetForCustomize(activePreset);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedPresetId, selectedDifficulty, selectedModel, onStart]);
-
-  const activePreset = PRESETS.find(p => p.id === selectedPresetId) || PRESETS[0];
+  }, [activePreset, onSelectPresetForCustomize]);
 
   return (
-    <div className="relative min-h-screen w-full bg-[#141312] text-[#F5F2EB] flex flex-col justify-between overflow-x-hidden selection:bg-[#D49A5B] selection:text-[#141312]">
-      {/* Subtle architectural linen vignette */}
-      <div className="absolute inset-0 pointer-events-none opacity-40 bg-[radial-gradient(ellipse_80%_60%_at_50%_-20%,rgba(212,154,91,0.08),rgba(20,19,18,0))]" />
+    <div className="relative min-h-screen w-full bg-[#F7F5F1] dark:bg-[#15171D] text-[#24212B] dark:text-[#F8F8FA] flex flex-col justify-between overflow-x-hidden transition-colors">
+      {/* Subtle Violet Editorial Atmosphere */}
+      <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_75%_45%_at_50%_-10%,rgba(120,82,197,0.11),transparent)] dark:bg-[radial-gradient(ellipse_75%_45%_at_50%_-10%,rgba(169,140,242,0.12),transparent)]" />
 
-      {/* Top Navigation Bar: Strict 3-zone contract */}
-      <header className="relative z-10 w-full max-w-6xl mx-auto px-6 py-5 flex items-center justify-between border-b border-[#262420]">
-        <div className="flex items-center gap-2">
-          <span className="font-editorial text-xl font-bold tracking-tight text-[#F5F2EB]">
-            ColorQuest
-          </span>
-          <span className="text-xs text-[#8C867B] hidden sm:inline" aria-hidden="true">/</span>
-          <span className="text-xs text-[#A8A296] hidden sm:inline">Color Theory Atelier</span>
+      {/* Minimal Top Navigation */}
+      <header className="relative z-10 w-full max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex items-center justify-between gap-2 border-b border-[#E3DFD7] dark:border-[#323644]">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-[#7852C5] dark:bg-[#A98CF2] flex items-center justify-center text-white dark:text-[#15171D] font-display font-extrabold text-base shadow-xs shrink-0">
+            C
+          </div>
+          <div className="flex flex-col min-w-0">
+            <span className="font-display text-base sm:text-xl font-bold tracking-tight leading-none truncate">
+              ColorQuest
+            </span>
+            <span className="text-[11px] text-[#77717C] dark:text-[#ACADBB] mt-0.5 hidden sm:block">
+              Creative Color-Theory Studio
+            </span>
+          </div>
         </div>
 
-        <nav className="hidden md:flex items-center gap-6 text-xs text-[#A8A296]">
-          <span>RGB Light</span>
-          <span aria-hidden="true">·</span>
-          <span>CMYK Pigment</span>
-          <span aria-hidden="true">·</span>
-          <span>Harmonic Segmentation</span>
-        </nav>
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playClick();
+              onOpenGallery();
+            }}
+            className="min-h-[40px] sm:min-h-[42px] flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-[#232630] hover:bg-[#EFECE6] dark:hover:bg-[#2C303D] border border-[#E3DFD7] dark:border-[#323644] text-[#24212B] dark:text-[#F8F8FA] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Images className="w-4 h-4 text-[#7852C5] dark:text-[#A98CF2]" />
+            <span className="sm:hidden">Gallery</span>
+            <span className="hidden sm:inline">My Gallery</span>
+            {savedCount > 0 && (
+              <span className="tabular-nums font-mono text-[11px] font-bold text-[#7852C5] dark:text-[#A98CF2]">
+                ({savedCount})
+              </span>
+            )}
+          </button>
 
-        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => {
               sounds.playClick();
               onOpenHelp();
             }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#1F1D1A] hover:bg-[#282521] border border-[#38332B] text-[#D6D0C2] transition-colors cursor-pointer"
+            className="min-h-[40px] min-w-[40px] sm:min-h-[42px] flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-[#232630] hover:bg-[#EFECE6] dark:hover:bg-[#2C303D] border border-[#E3DFD7] dark:border-[#323644] transition-colors cursor-pointer whitespace-nowrap"
             aria-label="Color Theory Field Guide"
           >
-            <HelpCircle className="w-3.5 h-3.5 text-[#D49A5B]" />
-            <span>Field Guide</span>
+            <HelpCircle className="w-4 h-4 text-[#7852C5] dark:text-[#A98CF2]" />
+            <span className="hidden md:inline">Field Guide</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playClick();
+              onToggleTheme();
+            }}
+            className="min-h-[40px] min-w-[40px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-xl bg-white dark:bg-[#232630] hover:bg-[#EFECE6] dark:hover:bg-[#2C303D] border border-[#E3DFD7] dark:border-[#323644] transition-colors cursor-pointer"
+            aria-label={theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+            title={theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+          >
+            {theme === 'dark' ? (
+              <Sun className="w-4 h-4 text-[#A98CF2]" />
+            ) : (
+              <Moon className="w-4 h-4 text-[#7852C5]" />
+            )}
           </button>
 
           <button
@@ -89,173 +155,227 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               sounds.playClick();
               onToggleMute();
             }}
-            className="p-2 rounded-lg bg-[#1F1D1A] hover:bg-[#282521] border border-[#38332B] text-[#A8A296] hover:text-[#F5F2EB] transition-colors cursor-pointer"
-            aria-label={isMuted ? 'Unmute Sound' : 'Mute Sound'}
+            className="min-h-[40px] min-w-[40px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-xl bg-white dark:bg-[#232630] hover:bg-[#EFECE6] dark:hover:bg-[#2C303D] border border-[#E3DFD7] dark:border-[#323644] transition-colors cursor-pointer"
+            aria-label={isMuted ? 'Unmute Audio' : 'Mute Audio'}
           >
-            {isMuted ? <VolumeX className="w-4 h-4 text-[#C87A54]" /> : <Volume2 className="w-4 h-4 text-[#6E9484]" />}
+            {isMuted ? (
+              <VolumeX className="w-4 h-4 text-[#77717C] dark:text-[#ACADBB]" />
+            ) : (
+              <Volume2 className="w-4 h-4 text-[#7852C5] dark:text-[#A98CF2]" />
+            )}
           </button>
         </div>
       </header>
 
-      {/* Main Showcase */}
-      <main className="relative z-10 w-full max-w-5xl mx-auto px-6 py-8 flex-1 flex flex-col justify-center">
-        {/* Title Intro */}
-        <div className="max-w-2xl mx-auto text-center mb-8">
-          <p className="text-xs uppercase tracking-widest text-[#D49A5B] font-medium mb-2.5">
-            Interactive Chromatic Reconstruction
-          </p>
-          <h1 className="font-editorial text-3xl sm:text-5xl font-bold tracking-tight text-[#F5F2EB] mb-3 text-balance">
-            Master the Nuance of Harmonic Color
-          </h1>
-          <p className="text-sm text-[#A8A296] leading-relaxed">
-            Paint stained-glass masterpieces and geometric compositions. Learn additive RGB light, subtractive CMYK pigment, and complementary color wheels through tactile puzzle play.
-          </p>
-        </div>
+      {/* Main Content */}
+      <main className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex-1 flex flex-col gap-12 sm:gap-16">
+        {/* Hero Split */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+          <div className="lg:col-span-6 flex flex-col gap-5">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider uppercase text-[#7852C5] dark:text-[#A98CF2]">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Color-Blocked Creative Atelier</span>
+            </div>
 
-        {/* Preset Gallery Selector Grid */}
-        <div className="mb-7">
-          <div className="flex items-center justify-between mb-3 text-xs text-[#8C867B]">
-            <span className="font-medium">Curated Exhibition Pieces</span>
-            <span>{PRESETS.length} Artworks Available</span>
+            <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.4rem] font-extrabold tracking-tight leading-[1.08] text-balance">
+              Every color tells a story.
+            </h1>
+
+            <p className="text-base sm:text-lg text-[#77717C] dark:text-[#ACADBB] leading-relaxed max-w-xl">
+              Turn your favorite photographs, illustrations, or studio presets into clean, playable color-theory puzzles. Preview partitions before you begin, explore RGB &amp; CMYK harmonies, and paint at your own pace.
+            </p>
+
+            {/* Primary CTA Cluster */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playClick();
+                  onStartUpload();
+                }}
+                className="min-h-[50px] px-7 py-3.5 rounded-2xl font-bold text-sm sm:text-base bg-[#7852C5] hover:bg-[#6540B2] dark:bg-[#A98CF2] dark:hover:bg-[#9776EA] text-white dark:text-[#15171D] flex items-center justify-center gap-2.5 shadow-lg shadow-[#7852C5]/20 dark:shadow-[#A98CF2]/20 transition-all cursor-pointer whitespace-nowrap"
+              >
+                <Upload className="w-4 h-4" />
+                <span>Create Your Artwork</span>
+              </button>
+
+              <button
+                type="button"
+                data-start="true"
+                onClick={() => {
+                  sounds.playClick();
+                  onQuickStartPreset(activePreset);
+                }}
+                className="min-h-[50px] px-6 py-3.5 rounded-2xl font-semibold text-sm bg-white dark:bg-[#232630] hover:bg-[#EFECE6] dark:hover:bg-[#2C303D] border border-[#E3DFD7] dark:border-[#323644] text-[#24212B] dark:text-[#F8F8FA] flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Play className="w-4 h-4 fill-current text-[#7852C5] dark:text-[#A98CF2]" />
+                <span>Start Creating</span>
+              </button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {PRESETS.map(preset => {
-              const isSelected = preset.id === selectedPresetId;
-              return (
+          {/* Right Spotlight Preview Card */}
+          <div className="lg:col-span-6">
+            <div className="bg-white dark:bg-[#232630] border border-[#E3DFD7] dark:border-[#323644] rounded-3xl p-5 sm:p-6 shadow-xl">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-semibold text-[#7852C5] dark:text-[#A98CF2]">
+                  Featured Studio Study
+                </span>
+                <span className="text-xs font-mono text-[#77717C] dark:text-[#ACADBB] capitalize">
+                  {activePreset.difficulty} baseline
+                </span>
+              </div>
+
+              <div className="w-full aspect-[4/3] rounded-2xl bg-[#F7F5F1] dark:bg-[#15171D] border border-[#E3DFD7] dark:border-[#323644] p-4 flex items-center justify-center overflow-hidden mb-4">
+                <img
+                  src={activePreset.svgDataUri}
+                  alt={activePreset.name}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain drop-shadow-sm"
+                />
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-lg font-bold leading-snug">
+                    {activePreset.name}
+                  </h2>
+                  <p className="text-xs text-[#77717C] dark:text-[#ACADBB] mt-0.5 line-clamp-2">
+                    {activePreset.description}
+                  </p>
+                </div>
+
                 <button
-                  key={preset.id}
                   type="button"
                   onClick={() => {
                     sounds.playClick();
-                    setSelectedPresetId(preset.id);
+                    onSelectPresetForCustomize(activePreset);
                   }}
-                  className={`group flex flex-col text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                  className="min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold bg-[#F7F5F1] dark:bg-[#15171D] hover:bg-[#EFECE6] dark:hover:bg-[#1C1F28] border border-[#E3DFD7] dark:border-[#323644] flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  <span>Customize</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#7852C5] dark:text-[#A98CF2]" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 3-Step How It Works */}
+        <section aria-labelledby="how-it-works-heading" className="space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+              <h2 id="how-it-works-heading" className="font-display text-2xl font-bold tracking-tight">
+                How It Works
+              </h2>
+              <p className="text-sm text-[#77717C] dark:text-[#ACADBB] mt-1">
+                From source artwork to finished color-blocked composition in three mindful steps.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+            {HOW_IT_WORKS.map(item => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.step}
+                  className="bg-white dark:bg-[#232630] border border-[#E3DFD7] dark:border-[#323644] rounded-2xl p-5 flex flex-col gap-3 shadow-xs"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="w-10 h-10 rounded-xl bg-[#F7F5F1] dark:bg-[#15171D] border border-[#E3DFD7] dark:border-[#323644] flex items-center justify-center text-[#7852C5] dark:text-[#A98CF2]">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <span className="font-mono text-xs font-semibold text-[#77717C] dark:text-[#ACADBB]">
+                      {item.step}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-base font-bold">{item.title}</h3>
+                  <p className="text-xs sm:text-sm text-[#77717C] dark:text-[#ACADBB] leading-relaxed">
+                    {item.desc}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Example Artworks Gallery */}
+        <section aria-labelledby="examples-heading" className="space-y-5">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <h2 id="examples-heading" className="font-display text-2xl font-bold tracking-tight">
+                Curated Studio Studies
+              </h2>
+              <p className="text-sm text-[#77717C] dark:text-[#ACADBB] mt-1">
+                Pick any study to preview its puzzle partitions, tune difficulty, or jump straight into painting.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {PRESETS.map(preset => {
+              const isSelected = preset.id === selectedPresetId;
+              return (
+                <div
+                  key={preset.id}
+                  className={`group bg-white dark:bg-[#232630] rounded-2xl border p-3.5 flex flex-col gap-3 transition-all ${
                     isSelected
-                      ? 'bg-[#22201D] border-[#D49A5B] shadow-md ring-1 ring-[#D49A5B]/30'
-                      : 'bg-[#181715] border-[#2A2723] hover:border-[#3E3A33]'
+                      ? 'border-[#7852C5] dark:border-[#A98CF2] ring-2 ring-[#7852C5]/20 dark:ring-[#A98CF2]/25 shadow-md'
+                      : 'border-[#E3DFD7] dark:border-[#323644] hover:border-[#7852C5]/50 dark:hover:border-[#A98CF2]/50'
                   }`}
                 >
-                  <div className="w-full aspect-square rounded-lg overflow-hidden bg-[#100F0E] mb-2.5 border border-[#262420] p-1 flex items-center justify-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sounds.playClick();
+                      setSelectedPresetId(preset.id);
+                    }}
+                    className="w-full aspect-square rounded-xl bg-[#F7F5F1] dark:bg-[#15171D] border border-[#E3DFD7] dark:border-[#323644] p-2.5 overflow-hidden cursor-pointer flex items-center justify-center"
+                    aria-label={`Select ${preset.name}`}
+                  >
                     <img
                       src={preset.svgDataUri}
                       alt={preset.name}
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-contain filter drop-shadow-xs group-hover:scale-102 transition-transform"
+                      className="w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-200"
                     />
+                  </button>
+
+                  <div className="flex-1 flex flex-col justify-between gap-2">
+                    <div>
+                      <h3 className="font-display text-sm font-bold leading-snug truncate">
+                        {preset.name}
+                      </h3>
+                      <p className="text-[11px] text-[#77717C] dark:text-[#ACADBB] capitalize mt-0.5">
+                        {preset.difficulty} study
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sounds.playClick();
+                        onSelectPresetForCustomize(preset);
+                      }}
+                      className="w-full min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#F7F5F1] dark:bg-[#15171D] hover:bg-[#7852C5] hover:text-white dark:hover:bg-[#A98CF2] dark:hover:text-[#15171D] border border-[#E3DFD7] dark:border-[#323644] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Open in Studio
+                    </button>
                   </div>
-                  <span className="text-xs font-semibold text-[#F5F2EB] truncate mb-0.5">
-                    {preset.name}
-                  </span>
-                  <div className="flex items-center gap-1.5 text-[11px] text-[#8C867B]">
-                    <span className="capitalize">{preset.difficulty}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>Vector Lead</span>
-                  </div>
-                </button>
+                </div>
               );
             })}
           </div>
-        </div>
-
-        {/* Configuration Row: Difficulty & Color Model */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl mx-auto w-full mb-8">
-          {/* Difficulty Segmented Control */}
-          <div className="flex flex-col gap-1.5 bg-[#181715] p-3 rounded-xl border border-[#2A2723]">
-            <span className="text-xs font-medium text-[#8C867B]">Partition Density:</span>
-            <div className="grid grid-cols-3 gap-1 p-1 bg-[#141312] rounded-lg border border-[#262420]">
-              {(['easy', 'medium', 'hard'] as GameDifficulty[]).map(diff => {
-                const isActive = selectedDifficulty === diff;
-                return (
-                  <button
-                    key={diff}
-                    type="button"
-                    onClick={() => {
-                      sounds.playClick();
-                      onSelectDifficulty(diff);
-                    }}
-                    className={`py-1.5 px-2 rounded-md text-xs font-medium capitalize transition-all cursor-pointer ${
-                      isActive
-                        ? 'bg-[#282521] text-[#F5F2EB] shadow-xs border border-[#3E3A33]'
-                        : 'text-[#8C867B] hover:text-[#D6D0C2]'
-                    }`}
-                  >
-                    {diff}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Color Model Segmented Control */}
-          <div className="flex flex-col gap-1.5 bg-[#181715] p-3 rounded-xl border border-[#2A2723]">
-            <span className="text-xs font-medium text-[#8C867B]">Color Theory Physics:</span>
-            <div className="grid grid-cols-2 gap-1 p-1 bg-[#141312] rounded-lg border border-[#262420]">
-              <button
-                type="button"
-                onClick={() => {
-                  sounds.playClick();
-                  onSelectModel('rgb');
-                }}
-                className={`py-1.5 px-2 rounded-md text-xs font-medium transition-all cursor-pointer ${
-                  selectedModel === 'rgb'
-                    ? 'bg-[#282521] text-[#F5F2EB] shadow-xs border border-[#3E3A33]'
-                    : 'text-[#8C867B] hover:text-[#D6D0C2]'
-                }`}
-              >
-                RGB (Light)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  sounds.playClick();
-                  onSelectModel('cmyk');
-                }}
-                className={`py-1.5 px-2 rounded-md text-xs font-medium transition-all cursor-pointer ${
-                  selectedModel === 'cmyk'
-                    ? 'bg-[#282521] text-[#D49A5B] shadow-xs border border-[#3E3A33]'
-                    : 'text-[#8C867B] hover:text-[#D6D0C2]'
-                }`}
-              >
-                CMYK (Pigment)
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Primary Action Buttons */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 max-w-md mx-auto w-full">
-          <button
-            type="button"
-            data-start="true"
-            onClick={() => {
-              sounds.playClick();
-              onStart(activePreset, selectedDifficulty, selectedModel);
-            }}
-            className="w-full sm:flex-1 py-3 px-6 rounded-xl font-semibold text-sm bg-[#D49A5B] hover:bg-[#C2894A] text-[#141312] flex items-center justify-center gap-2 shadow-lg shadow-[#D49A5B]/15 transition-all cursor-pointer"
-          >
-            <Play className="w-4 h-4 fill-current" />
-            <span>Enter Atelier</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              sounds.playClick();
-              onOpenUpload();
-            }}
-            className="w-full sm:w-auto py-3 px-5 rounded-xl font-medium text-xs bg-[#1F1D1A] hover:bg-[#282521] border border-[#38332B] text-[#D6D0C2] flex items-center justify-center gap-2 transition-colors cursor-pointer"
-          >
-            <ImageIcon className="w-4 h-4 text-[#8C867B]" />
-            <span>Upload Image</span>
-          </button>
-        </div>
+        </section>
       </main>
 
-      {/* Quiet Footer */}
-      <footer className="relative z-10 w-full max-w-6xl mx-auto px-6 py-4 flex items-center justify-between text-xs text-[#6E685E] border-t border-[#262420]">
-        <span>ColorQuest Atelier · Additive & Subtractive Harmonic Studies</span>
-        <span className="font-mono text-[11px]">Press Space / Enter to Begin</span>
+      {/* Clean Footer */}
+      <footer className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#77717C] dark:text-[#ACADBB] border-t border-[#E3DFD7] dark:border-[#323644]">
+        <span>ColorQuest Studio · Perceptual Color-Theory Puzzles</span>
+        <span className="font-mono text-[11px] hidden sm:inline">
+          Press Enter or Space to customize featured study
+        </span>
       </footer>
     </div>
   );

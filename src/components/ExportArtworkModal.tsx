@@ -1,5 +1,13 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { X, Download, Check, Sparkles, Printer, Image as ImageIcon } from 'lucide-react';
+import {
+  X,
+  Download,
+  Check,
+  Sparkles,
+  Printer,
+  Image as ImageIcon,
+  SplitSquareHorizontal,
+} from 'lucide-react';
 import type { RegionData, ColorSwatch, ColorSchemeType, ColorModelMode } from '../types/game.ts';
 import { sounds } from '../services/soundEffects.ts';
 
@@ -15,6 +23,7 @@ interface ExportArtworkModalProps {
   colorScheme: ColorSchemeType;
   colorModel: ColorModelMode;
   artworkName: string;
+  sourceImageUrl?: string | null;
 }
 
 export const ExportArtworkModal: React.FC<ExportArtworkModalProps> = ({
@@ -29,29 +38,34 @@ export const ExportArtworkModal: React.FC<ExportArtworkModalProps> = ({
   colorScheme,
   colorModel,
   artworkName,
+  sourceImageUrl,
 }) => {
   const [exportMode, setExportMode] = useState<'masterpiece' | 'current' | 'coloring-sheet'>('masterpiece');
-  const [includeLegend, setIncludeLegend] = useState<boolean>(true);
+  const [includeLegend, setIncludeLegend] = useState<boolean>(false);
   const [includeOutlines, setIncludeOutlines] = useState<boolean>(true);
+  const [compareBeforeAfter, setCompareBeforeAfter] = useState<boolean>(false);
+  const [splitPercent, setSplitPercent] = useState<number>(50);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
+  const [exportDimensions, setExportDimensions] = useState<{ w: number; h: number }>({ w: 1600, h: 1600 });
   const [downloadSuccess, setDownloadSuccess] = useState<boolean>(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Generate high-resolution preview when mode or settings change
   useEffect(() => {
     if (!isOpen || puzzleWidth === 0 || puzzleHeight === 0) return;
 
     const renderExportCanvas = () => {
-      // 2.5x upscale for pristine high-res poster
-      const scaleFactor = 2.5;
+      // Scale long edge cleanly to >= 1600px independent of processing resolution, preserving aspect ratio
+      const targetLongEdge = 1600;
+      const scaleFactor = targetLongEdge / Math.max(puzzleWidth, puzzleHeight);
       const artW = Math.round(puzzleWidth * scaleFactor);
       const artH = Math.round(puzzleHeight * scaleFactor);
 
-      const legendHeight = includeLegend ? 130 : 0;
+      const legendHeight = includeLegend ? 136 : 0;
       const totalWidth = artW;
       const totalHeight = artH + legendHeight;
+      setExportDimensions({ w: totalWidth, h: totalHeight });
 
       const canvas = document.createElement('canvas');
       canvas.width = totalWidth;
@@ -59,169 +73,190 @@ export const ExportArtworkModal: React.FC<ExportArtworkModalProps> = ({
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      // 1. Background fill
-      ctx.fillStyle = exportMode === 'coloring-sheet' ? '#FFFFFF' : '#141312';
+      // 1. Clean background substrate
+      ctx.fillStyle = exportMode === 'coloring-sheet' ? '#FFFFFF' : '#FCFAF6';
       ctx.fillRect(0, 0, totalWidth, totalHeight);
 
-      // 2. Offscreen pixel buffer for art area
-      const offscreen = document.createElement('canvas');
-      offscreen.width = puzzleWidth;
-      offscreen.height = puzzleHeight;
-      const offCtx = offscreen.getContext('2d');
-      if (!offCtx) return;
+      const hasAllPaths =
+        typeof Path2D !== 'undefined' &&
+        regions.length > 0 &&
+        regions.every(r => Boolean(r.svgPath));
 
-      const imgData = offCtx.createImageData(puzzleWidth, puzzleHeight);
-      const totalPixels = puzzleWidth * puzzleHeight;
+      if (hasAllPaths) {
+        // High-resolution crisp vector Path2D rendering (gap-free, razor-sharp curves)
+        ctx.save();
+        ctx.scale(scaleFactor, scaleFactor);
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
 
-      // Map region colors
-      const targetColors = new Map<number, { r: number; g: number; b: number }>();
-      const currentColors = new Map<number, { r: number; g: number; b: number }>();
+        for (const r of regions) {
+          if (!r.svgPath) continue;
+          const p = new Path2D(r.svgPath);
+          if (exportMode === 'masterpiece') {
+            ctx.fillStyle = r.targetColorHex;
+            ctx.fill(p, 'evenodd');
+          } else if (exportMode === 'current') {
+            ctx.fillStyle = r.filledColorHex || '#F5F2EC';
+            ctx.fill(p, 'evenodd');
+          } else {
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill(p, 'evenodd');
+          }
 
-      for (const r of regions) {
-        const tHex = r.targetColorHex.replace('#', '');
-        targetColors.set(r.id, {
-          r: parseInt(tHex.substring(0, 2), 16) || 120,
-          g: parseInt(tHex.substring(2, 4), 16) || 120,
-          b: parseInt(tHex.substring(4, 6), 16) || 120,
-        });
+          if (includeOutlines) {
+            ctx.lineWidth = exportMode === 'coloring-sheet' ? 0.9 : 0.45;
+            ctx.strokeStyle =
+              exportMode === 'coloring-sheet'
+                ? 'rgba(24, 24, 27, 0.85)'
+                : 'rgba(17, 17, 19, 0.28)';
+            ctx.stroke(p);
+          } else if (exportMode === 'masterpiece') {
+            // Micro-bleed stroke in target color eliminates any subpixel antialiasing seam
+            ctx.lineWidth = 0.4;
+            ctx.strokeStyle = r.targetColorHex;
+            ctx.stroke(p);
+          }
+        }
+        ctx.restore();
+      } else {
+        // Fallback smooth bitmap path if vector paths unavailable
+        const offscreen = document.createElement('canvas');
+        offscreen.width = puzzleWidth;
+        offscreen.height = puzzleHeight;
+        const offCtx = offscreen.getContext('2d');
+        if (offCtx) {
+          const imgData = offCtx.createImageData(puzzleWidth, puzzleHeight);
+          const totalPixels = puzzleWidth * puzzleHeight;
+          const targetColors = new Map<number, { r: number; g: number; b: number }>();
+          const currentColors = new Map<number, { r: number; g: number; b: number }>();
 
-        if (r.filledColorHex) {
-          const fHex = r.filledColorHex.replace('#', '');
-          currentColors.set(r.id, {
-            r: parseInt(fHex.substring(0, 2), 16) || 120,
-            g: parseInt(fHex.substring(2, 4), 16) || 120,
-            b: parseInt(fHex.substring(4, 6), 16) || 120,
-          });
+          for (const r of regions) {
+            const tHex = r.targetColorHex.replace('#', '');
+            targetColors.set(r.id, {
+              r: parseInt(tHex.substring(0, 2), 16) || 120,
+              g: parseInt(tHex.substring(2, 4), 16) || 120,
+              b: parseInt(tHex.substring(4, 6), 16) || 120,
+            });
+            if (r.filledColorHex) {
+              const fHex = r.filledColorHex.replace('#', '');
+              currentColors.set(r.id, {
+                r: parseInt(fHex.substring(0, 2), 16) || 120,
+                g: parseInt(fHex.substring(2, 4), 16) || 120,
+                b: parseInt(fHex.substring(4, 6), 16) || 120,
+              });
+            }
+          }
+
+          for (let i = 0; i < totalPixels; i++) {
+            const rId = regionMap[i];
+            const idx = i * 4;
+            if (exportMode === 'masterpiece') {
+              const col = targetColors.get(rId) || { r: 245, g: 242, b: 236 };
+              imgData.data[idx] = col.r;
+              imgData.data[idx + 1] = col.g;
+              imgData.data[idx + 2] = col.b;
+              imgData.data[idx + 3] = 255;
+            } else if (exportMode === 'current') {
+              const col = currentColors.get(rId);
+              imgData.data[idx] = col ? col.r : 245;
+              imgData.data[idx + 1] = col ? col.g : 242;
+              imgData.data[idx + 2] = col ? col.b : 236;
+              imgData.data[idx + 3] = 255;
+            } else {
+              imgData.data[idx] = 255;
+              imgData.data[idx + 1] = 255;
+              imgData.data[idx + 2] = 255;
+              imgData.data[idx + 3] = 255;
+            }
+
+            if (includeOutlines && boundaryMap[i] === 1) {
+              imgData.data[idx] = 24;
+              imgData.data[idx + 1] = 24;
+              imgData.data[idx + 2] = 27;
+              imgData.data[idx + 3] = 255;
+            }
+          }
+
+          offCtx.putImageData(imgData, 0, 0);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(offscreen, 0, 0, artW, artH);
         }
       }
 
-      for (let i = 0; i < totalPixels; i++) {
-        const rId = regionMap[i];
-        const idx = i * 4;
-
-        if (exportMode === 'masterpiece') {
-          // Vibrant full color blocks
-          const col = targetColors.get(rId) || { r: 240, g: 240, b: 240 };
-          imgData.data[idx] = col.r;
-          imgData.data[idx + 1] = col.g;
-          imgData.data[idx + 2] = col.b;
-          imgData.data[idx + 3] = 255;
-        } else if (exportMode === 'current') {
-          // Current progress
-          const col = currentColors.get(rId);
-          if (col) {
-            imgData.data[idx] = col.r;
-            imgData.data[idx + 1] = col.g;
-            imgData.data[idx + 2] = col.b;
-            imgData.data[idx + 3] = 255;
-          } else {
-            // Unfilled paper cream
-            imgData.data[idx] = 245;
-            imgData.data[idx + 1] = 242;
-            imgData.data[idx + 2] = 236;
-            imgData.data[idx + 3] = 255;
-          }
-        } else {
-          // Coloring sheet: clean white paper
-          imgData.data[idx] = 255;
-          imgData.data[idx + 1] = 255;
-          imgData.data[idx + 2] = 255;
-          imgData.data[idx + 3] = 255;
-        }
-
-        // Draw boundaries
-        if (includeOutlines && boundaryMap[i] === 1) {
-          if (exportMode === 'coloring-sheet') {
-            imgData.data[idx] = 30;
-            imgData.data[idx + 1] = 30;
-            imgData.data[idx + 2] = 30;
-          } else {
-            imgData.data[idx] = 18;
-            imgData.data[idx + 1] = 16;
-            imgData.data[idx + 2] = 15;
-          }
-          imgData.data[idx + 3] = 255;
-        }
-      }
-
-      offCtx.putImageData(imgData, 0, 0);
-
-      // Draw upscale to main export canvas
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(offscreen, 0, 0, artW, artH);
-
-      // If coloring sheet or current mode, draw number badges
+      // 2. Number badges ONLY on Coloring Sheet or In-Progress (never on clean Masterpiece)
       if (exportMode === 'coloring-sheet' || exportMode === 'current') {
-        const unfilledOrAll = exportMode === 'coloring-sheet' ? regions : regions.filter(r => !r.isCorrect);
-        for (const r of unfilledOrAll) {
+        const badges = exportMode === 'coloring-sheet' ? regions : regions.filter(r => !r.isCorrect);
+        const minFontPx = Math.max(13, Math.round(9 * scaleFactor));
+        const badgeR = Math.max(11, Math.round(7.5 * scaleFactor));
+
+        for (const r of badges) {
           const bx = r.centerX * scaleFactor;
           const by = r.centerY * scaleFactor;
-          const badgeRadius = 11 * (scaleFactor / 2);
 
           ctx.save();
           ctx.beginPath();
-          ctx.arc(bx, by, badgeRadius, 0, Math.PI * 2);
-          ctx.fillStyle = exportMode === 'coloring-sheet' ? 'rgba(255, 255, 255, 0.92)' : 'rgba(20, 19, 18, 0.9)';
+          ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
+          ctx.fillStyle = exportMode === 'coloring-sheet' ? 'rgba(255, 255, 255, 0.94)' : 'rgba(24, 24, 27, 0.88)';
           ctx.fill();
-          ctx.lineWidth = 1.2;
-          ctx.strokeStyle = exportMode === 'coloring-sheet' ? '#71717A' : '#D4CEBF';
+          ctx.lineWidth = Math.max(1.2, 0.7 * scaleFactor);
+          ctx.strokeStyle = exportMode === 'coloring-sheet' ? '#52525B' : '#E4E4E7';
           ctx.stroke();
 
-          ctx.fillStyle = exportMode === 'coloring-sheet' ? '#18181B' : '#F5F2EB';
-          ctx.font = `bold ${Math.round(11 * (scaleFactor / 2))}px 'Plus Jakarta Sans', system-ui, sans-serif`;
+          ctx.fillStyle = exportMode === 'coloring-sheet' ? '#18181B' : '#F4F2ED';
+          ctx.font = `700 ${minFontPx}px 'Plus Jakarta Sans', system-ui, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(`${r.targetColorIndex + 1}`, bx, by);
+          ctx.fillText(`${r.targetColorIndex + 1}`, bx, by + 1);
           ctx.restore();
         }
       }
 
-      // Draw Atelier Legend Bar at bottom
+      // 3. Optional Atelier Palette Legend Footer
       if (includeLegend) {
         const legendY = artH;
-        ctx.fillStyle = exportMode === 'coloring-sheet' ? '#FAFAFA' : '#1A1816';
+        const isLightBar = exportMode === 'coloring-sheet';
+        ctx.fillStyle = isLightBar ? '#F7F5F1' : '#15171D';
         ctx.fillRect(0, legendY, totalWidth, legendHeight);
 
-        // Hairline separator
-        ctx.strokeStyle = exportMode === 'coloring-sheet' ? '#E4E4E7' : 'rgba(245, 240, 235, 0.1)';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = isLightBar ? '#E3DFD7' : 'rgba(248, 248, 250, 0.14)';
+        ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(0, legendY);
         ctx.lineTo(totalWidth, legendY);
         ctx.stroke();
 
-        // Title and Scheme
-        ctx.fillStyle = exportMode === 'coloring-sheet' ? '#18181B' : '#F5F2EB';
-        ctx.font = `bold 16px 'Fraunces', Georgia, serif`;
+        ctx.fillStyle = isLightBar ? '#24212B' : '#F8F8FA';
+        ctx.font = `bold 28px 'Plus Jakarta Sans', system-ui, sans-serif`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
-        ctx.fillText(artworkName, 24, legendY + 18);
+        ctx.fillText(artworkName, 36, legendY + 20);
 
-        ctx.fillStyle = exportMode === 'coloring-sheet' ? '#71717A' : '#A8A296';
-        ctx.font = `12px 'Plus Jakarta Sans', sans-serif`;
-        const subtitle = `Harmonic Palette · ${colorScheme.toUpperCase()} Scheme · ${colorModel.toUpperCase()} Gamut`;
-        ctx.fillText(subtitle, 24, legendY + 42);
+        ctx.fillStyle = isLightBar ? '#57534E' : '#9E9A92';
+        ctx.font = `18px 'Plus Jakarta Sans', sans-serif`;
+        ctx.fillText(
+          `${colorScheme.toUpperCase()} Harmony · ${colorModel.toUpperCase()} Color Model · ${regions.length} Partitions`,
+          36,
+          legendY + 56
+        );
 
-        // Swatch chips
-        const chipStartX = 24;
-        const chipY = legendY + 70;
-        const chipW = Math.min(130, Math.floor((totalWidth - 48) / Math.max(1, palette.length)));
+        const chipStartX = Math.max(36, totalWidth - palette.length * 145 - 20);
+        const chipY = legendY + 42;
+        const chipStep = Math.min(145, Math.floor((totalWidth - 72) / Math.max(1, palette.length)));
 
         palette.forEach((swatch, idx) => {
-          const cx = chipStartX + idx * chipW;
-          // Color block
+          const cx = chipStartX > 460 ? chipStartX + idx * chipStep : 36 + idx * chipStep;
+          if (chipStartX <= 460) return; // keep compact when portrait/narrow
           ctx.fillStyle = swatch.hex;
-          ctx.fillRect(cx, chipY, 20, 20);
-          ctx.strokeStyle = exportMode === 'coloring-sheet' ? '#D4D4D8' : 'rgba(255, 255, 255, 0.2)';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(cx, chipY, 20, 20);
+          ctx.fillRect(cx, chipY, 28, 28);
+          ctx.strokeStyle = isLightBar ? '#D4D4D8' : 'rgba(255,255,255,0.22)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(cx, chipY, 28, 28);
 
-          // Number & Hex label
-          ctx.fillStyle = exportMode === 'coloring-sheet' ? '#3F3F46' : '#D6D0C2';
-          ctx.font = `bold 10px 'JetBrains Mono', monospace`;
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'top';
-          ctx.fillText(`${idx + 1}. ${swatch.hex}`, cx + 26, chipY + 4);
+          ctx.fillStyle = isLightBar ? '#27272A' : '#E4E4E7';
+          ctx.font = `bold 15px 'JetBrains Mono', monospace`;
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${idx + 1}. ${swatch.hex}`, cx + 36, chipY + 14);
         });
       }
 
@@ -230,7 +265,21 @@ export const ExportArtworkModal: React.FC<ExportArtworkModalProps> = ({
     };
 
     renderExportCanvas();
-  }, [isOpen, exportMode, includeLegend, includeOutlines, puzzleWidth, puzzleHeight, regions, regionMap, boundaryMap, palette, colorScheme, colorModel, artworkName]);
+  }, [
+    isOpen,
+    exportMode,
+    includeLegend,
+    includeOutlines,
+    puzzleWidth,
+    puzzleHeight,
+    regions,
+    regionMap,
+    boundaryMap,
+    palette,
+    colorScheme,
+    colorModel,
+    artworkName,
+  ]);
 
   if (!isOpen) return null;
 
@@ -242,7 +291,7 @@ export const ExportArtworkModal: React.FC<ExportArtworkModalProps> = ({
     try {
       const dataUrl = canvasRef.current.toDataURL('image/png');
       const link = document.createElement('a');
-      const cleanName = artworkName.toLowerCase().replace(/[^a-z0-9]/g, '-');
+      const cleanName = artworkName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
       link.download = `colorquest-${cleanName}-${exportMode}.png`;
       link.href = dataUrl;
       document.body.appendChild(link);
@@ -263,51 +312,50 @@ export const ExportArtworkModal: React.FC<ExportArtworkModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xs select-none animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#15171D]/80 select-none animate-fadeIn"
     >
-      <div className="w-full max-w-2xl bg-[#1C1A18] border border-[#38332B] rounded-2xl p-6 sm:p-7 shadow-2xl relative flex flex-col max-h-[92vh] overflow-y-auto">
-        {/* Close button */}
+      <div className="w-full max-w-2xl bg-white dark:bg-[#232630] border border-[#E3DFD7] dark:border-[#323644] rounded-3xl p-5 sm:p-7 shadow-2xl relative flex flex-col max-h-[92vh] overflow-y-auto text-[#24212B] dark:text-[#F8F8FA]">
         <button
           type="button"
           onClick={() => {
             sounds.playClick();
             onClose();
           }}
-          className="absolute top-5 right-5 p-2 rounded-lg hover:bg-[#2A2723] text-[#A8A296] hover:text-[#F5F2EB] transition-colors cursor-pointer"
+          className="absolute top-4 right-4 min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl hover:bg-[#EFECE6] dark:hover:bg-[#1B1E27] text-[#77717C] dark:text-[#ACADBB] transition-colors cursor-pointer"
           aria-label="Close export window"
         >
           <X className="w-5 h-5" />
         </button>
 
         {/* Header */}
-        <div className="mb-5">
+        <div className="mb-4 pr-10">
           <div className="flex items-center gap-2 mb-1">
-            <Sparkles className="w-4 h-4 text-[#D49A5B]" />
-            <h2 id="export-modal-title" className="text-xl font-bold font-editorial text-[#F5F2EB]">
-              Export Colour Block Artwork
+            <Sparkles className="w-4 h-4 text-[#7852C5] dark:text-[#A98CF2]" />
+            <h2 id="export-modal-title" className="text-xl font-bold font-display">
+              Export High-Resolution Artwork
             </h2>
           </div>
-          <p className="text-xs text-[#A8A296]">
-            Download pristine high-resolution PNG prints of your color block puzzle and harmonic palette.
+          <p className="text-xs text-[#77717C] dark:text-[#ACADBB]">
+            Clean scalable color-blocked output rendered at {exportDimensions.w}×{exportDimensions.h}px PNG.
           </p>
         </div>
 
-        {/* Export Style Selection Tabs */}
-        <div className="grid grid-cols-3 gap-2 p-1 bg-[#141312] rounded-xl border border-[#2D2A26] mb-5">
+        {/* Mode Tabs */}
+        <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#F7F5F1] dark:bg-[#15171D] rounded-xl border border-[#E3DFD7] dark:border-[#323644] mb-4">
           <button
             type="button"
             onClick={() => {
               sounds.playClick();
               setExportMode('masterpiece');
             }}
-            className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+            className={`min-h-[42px] py-2 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               exportMode === 'masterpiece'
-                ? 'bg-[#2A2723] text-[#F5F2EB] border border-[#443E36] shadow-sm'
-                : 'text-[#8C867B] hover:text-[#D6D0C2]'
+                ? 'bg-white dark:bg-[#232630] text-[#24212B] dark:text-[#F8F8FA] border border-[#E3DFD7] dark:border-[#3A3E50] shadow-xs'
+                : 'text-[#77717C] dark:text-[#ACADBB]'
             }`}
           >
-            <ImageIcon className="w-3.5 h-3.5 text-[#D49A5B]" />
-            <span>Masterpiece</span>
+            <ImageIcon className="w-3.5 h-3.5 text-[#7852C5] dark:text-[#A98CF2] shrink-0" />
+            <span className="truncate">Clean Art</span>
           </button>
 
           <button
@@ -316,14 +364,14 @@ export const ExportArtworkModal: React.FC<ExportArtworkModalProps> = ({
               sounds.playClick();
               setExportMode('current');
             }}
-            className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+            className={`min-h-[42px] py-2 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               exportMode === 'current'
-                ? 'bg-[#2A2723] text-[#F5F2EB] border border-[#443E36] shadow-sm'
-                : 'text-[#8C867B] hover:text-[#D6D0C2]'
+                ? 'bg-white dark:bg-[#232630] text-[#24212B] dark:text-[#F8F8FA] border border-[#E3DFD7] dark:border-[#3A3E50] shadow-xs'
+                : 'text-[#77717C] dark:text-[#ACADBB]'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#6E9484]" />
-            <span>In-Progress</span>
+            <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="truncate">In-Progress</span>
           </button>
 
           <button
@@ -332,71 +380,129 @@ export const ExportArtworkModal: React.FC<ExportArtworkModalProps> = ({
               sounds.playClick();
               setExportMode('coloring-sheet');
             }}
-            className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+            className={`min-h-[42px] py-2 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               exportMode === 'coloring-sheet'
-                ? 'bg-[#2A2723] text-[#F5F2EB] border border-[#443E36] shadow-sm'
-                : 'text-[#8C867B] hover:text-[#D6D0C2]'
+                ? 'bg-white dark:bg-[#232630] text-[#24212B] dark:text-[#F8F8FA] border border-[#E3DFD7] dark:border-[#3A3E50] shadow-xs'
+                : 'text-[#77717C] dark:text-[#ACADBB]'
             }`}
           >
-            <Printer className="w-3.5 h-3.5 text-[#C87A54]" />
-            <span>Coloring Sheet</span>
+            <Printer className="w-3.5 h-3.5 text-[#7852C5] dark:text-[#A98CF2] shrink-0" />
+            <span className="truncate">Printable</span>
           </button>
         </div>
 
-        {/* Live Artwork Preview */}
-        <div className="relative w-full aspect-square max-h-72 bg-[#141312] border border-[#2D2A26] rounded-xl overflow-hidden flex items-center justify-center mb-5 p-2">
+        {/* Live Artwork Preview + Before/After Toggle (no clipPath inside backdrop-blur!) */}
+        <div className="relative w-full h-64 sm:h-72 bg-[#F7F5F1] dark:bg-[#15171D] border border-[#E3DFD7] dark:border-[#323644] rounded-2xl overflow-hidden flex items-center justify-center mb-3 p-3">
           {previewDataUrl ? (
-            <img
-              src={previewDataUrl}
-              alt="Artwork Export Preview"
-              referrerPolicy="no-referrer"
-              className="max-w-full max-h-full object-contain rounded shadow-md"
-            />
+            compareBeforeAfter && sourceImageUrl ? (
+              <div className="relative inline-flex items-center justify-center overflow-hidden rounded-lg shadow-md">
+                <img
+                  src={previewDataUrl}
+                  alt="Artwork Export Preview"
+                  className="max-h-56 sm:max-h-64 max-w-full w-auto h-auto block"
+                />
+                <div
+                  className="absolute inset-y-0 left-0 overflow-hidden pointer-events-none"
+                  style={{ width: `${splitPercent}%` }}
+                >
+                  <img
+                    src={sourceImageUrl}
+                    alt="Original Source"
+                    className="h-full max-w-none w-auto block"
+                  />
+                </div>
+                <div
+                  className="absolute top-0 bottom-0 w-0.5 bg-white shadow-md pointer-events-none"
+                  style={{ left: `${splitPercent}%` }}
+                />
+              </div>
+            ) : (
+              <img
+                src={previewDataUrl}
+                alt="Artwork Export Preview"
+                referrerPolicy="no-referrer"
+                className="max-w-full max-h-full object-contain rounded shadow-md"
+              />
+            )
           ) : (
-            <div className="text-xs text-[#8C867B]">Rendering preview...</div>
+            <div className="text-xs text-[#77717C] dark:text-[#ACADBB]">Rendering crisp vector export...</div>
+          )}
+
+          {sourceImageUrl && (
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playClick();
+                setCompareBeforeAfter(v => !v);
+              }}
+              className={`absolute bottom-2.5 right-2.5 min-h-[36px] px-3 py-1 rounded-xl text-[11px] font-semibold flex items-center gap-1.5 border shadow-sm cursor-pointer transition-colors ${
+                compareBeforeAfter
+                  ? 'bg-[#7852C5] dark:bg-[#A98CF2] text-white dark:text-[#15171D] border-transparent'
+                  : 'bg-white/95 dark:bg-[#232630]/95 border-[#E3DFD7] dark:border-[#323644]'
+              }`}
+            >
+              <SplitSquareHorizontal className="w-3.5 h-3.5" />
+              <span>{compareBeforeAfter ? 'Split On' : 'Before / After'}</span>
+            </button>
           )}
         </div>
 
-        {/* Options Toggles */}
-        <div className="flex flex-wrap items-center justify-between gap-4 py-3 px-4 bg-[#141312] border border-[#2A2723] rounded-xl mb-6">
-          <label className="flex items-center gap-2.5 text-xs text-[#D6D0C2] cursor-pointer">
+        {compareBeforeAfter && sourceImageUrl && (
+          <div className="flex items-center gap-3 px-3 py-1.5 mb-3 bg-[#F7F5F1] dark:bg-[#15171D] rounded-xl border border-[#E3DFD7] dark:border-[#323644] text-[11px]">
+            <span className="text-[#77717C] dark:text-[#ACADBB]">Original</span>
             <input
-              type="checkbox"
-              checked={includeLegend}
-              onChange={e => setIncludeLegend(e.target.checked)}
-              className="w-4 h-4 rounded border-[#38332B] bg-[#1E1C1A] text-[#D49A5B] focus:ring-0 cursor-pointer"
+              type="range"
+              min={5}
+              max={95}
+              value={splitPercent}
+              onChange={e => setSplitPercent(Number(e.target.value))}
+              aria-label="Export comparison slider"
+              className="flex-1 accent-[#7852C5] dark:accent-[#A98CF2] cursor-pointer"
             />
-            <span>Include Palette Legend & Color Code Bar</span>
-          </label>
+            <span className="font-semibold text-[#7852C5] dark:text-[#A98CF2]">Artwork</span>
+          </div>
+        )}
 
-          <label className="flex items-center gap-2.5 text-xs text-[#D6D0C2] cursor-pointer">
+        {/* Export Options */}
+        <div className="flex flex-wrap items-center justify-between gap-3 py-3 px-4 bg-[#F7F5F1] dark:bg-[#15171D] border border-[#E3DFD7] dark:border-[#323644] rounded-xl mb-5">
+          <label className="flex items-center gap-2.5 text-xs cursor-pointer">
             <input
               type="checkbox"
               checked={includeOutlines}
               onChange={e => setIncludeOutlines(e.target.checked)}
-              className="w-4 h-4 rounded border-[#38332B] bg-[#1E1C1A] text-[#D49A5B] focus:ring-0 cursor-pointer"
+              className="w-4 h-4 rounded accent-[#7852C5] dark:accent-[#A98CF2] cursor-pointer"
             />
-            <span>Include Leaded Partition Lines</span>
+            <span>Include Border Lines / Outlines</span>
+          </label>
+
+          <label className="flex items-center gap-2.5 text-xs cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeLegend}
+              onChange={e => setIncludeLegend(e.target.checked)}
+              className="w-4 h-4 rounded accent-[#7852C5] dark:accent-[#A98CF2] cursor-pointer"
+            />
+            <span>Include Palette Legend Footer</span>
           </label>
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           <button
             type="button"
             onClick={handleDownload}
             disabled={isGenerating}
-            className="flex-1 py-3 px-5 rounded-xl font-bold text-sm bg-[#D49A5B] hover:bg-[#C2894A] text-[#141312] flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-[#D49A5B]/15"
+            className="flex-1 min-h-[46px] py-3 px-5 rounded-xl font-bold text-sm bg-[#7852C5] hover:bg-[#6540B2] dark:bg-[#A98CF2] dark:hover:bg-[#9776EA] text-white dark:text-[#15171D] flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md"
           >
             {downloadSuccess ? (
               <>
                 <Check className="w-4 h-4 stroke-[3]" />
-                <span>Downloaded Successfully!</span>
+                <span>Downloaded High-Res PNG!</span>
               </>
             ) : (
               <>
                 <Download className="w-4 h-4" />
-                <span>Download High-Resolution PNG</span>
+                <span>Download High-Res PNG</span>
               </>
             )}
           </button>
@@ -407,7 +513,7 @@ export const ExportArtworkModal: React.FC<ExportArtworkModalProps> = ({
               sounds.playClick();
               onClose();
             }}
-            className="py-3 px-5 rounded-xl font-semibold text-xs bg-[#24211D] hover:bg-[#2C2924] border border-[#38332B] text-[#D6D0C2] transition-colors cursor-pointer"
+            className="min-h-[46px] py-3 px-5 rounded-xl font-semibold text-xs bg-[#F7F5F1] hover:bg-[#EFECE6] dark:bg-[#15171D] dark:hover:bg-[#1B1E27] border border-[#E3DFD7] dark:border-[#323644] transition-colors cursor-pointer"
           >
             Done
           </button>

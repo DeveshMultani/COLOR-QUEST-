@@ -13,6 +13,9 @@ import {
   areColorsEqual,
   generateHarmonicPalette,
   createSwatch,
+  rgbToOklab,
+  oklabToRgb,
+  oklabDistance,
 } from './colorMath.ts';
 
 test('rgbToHex and hexToRgb conversions are bidirectional', () => {
@@ -156,3 +159,26 @@ test('Harmonic palette generation supports all 5 schemes', () => {
     assert.equal(isCoolHue(s.hsv.h), true, `Expected cool hue, got ${s.hsv.h}`);
   }
 });
+
+test('OKLab conversion roundtrip and perceptual distance ranking', () => {
+  const samples = [
+    { r: 22, g: 145, b: 92 },
+    { r: 220, g: 110, b: 40 },
+    { r: 245, g: 245, b: 240 },
+    { r: 18, g: 20, b: 28 },
+  ];
+
+  for (const col of samples) {
+    const lab = rgbToOklab(col);
+    const back = oklabToRgb(lab);
+    assert.ok(Math.abs(back.r - col.r) <= 2, `R mismatch for ${JSON.stringify(col)}`);
+    assert.ok(Math.abs(back.g - col.g) <= 2, `G mismatch for ${JSON.stringify(col)}`);
+    assert.ok(Math.abs(back.b - col.b) <= 2, `B mismatch for ${JSON.stringify(col)}`);
+  }
+
+  const green1 = rgbToOklab({ r: 37, g: 211, b: 102 });
+  const green2 = rgbToOklab({ r: 30, g: 190, b: 95 });
+  const magenta = rgbToOklab({ r: 215, g: 40, b: 165 });
+  assert.ok(oklabDistance(green1, green2) < oklabDistance(green1, magenta));
+});
+

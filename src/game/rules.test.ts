@@ -7,6 +7,8 @@ import {
   findHintRegion,
   calculateFinalScore,
   updateScore,
+  calculateAdaptiveTime,
+  getTimerWarningLevel,
   SCORING,
 } from './rules.ts';
 import { createSwatch } from './colorMath.ts';
@@ -116,3 +118,27 @@ test('updateScore avoids accidental negative scores', () => {
   assert.equal(updateScore(20, -10), 10);
   assert.equal(updateScore(100, 100), 200);
 });
+
+test('calculateAdaptiveTime scales proportionally with region count and small-region complexity', () => {
+  const smallRegions: RegionData[] = Array.from({ length: 18 }, (_, i) =>
+    mockRegion(i + 1, '#FF0000', false, 1200)
+  );
+  const largeRegions: RegionData[] = Array.from({ length: 65 }, (_, i) => ({
+    ...mockRegion(i + 1, '#00FF00', false, i < 20 ? 120 : 1400),
+    targetColorIndex: i % 6,
+  }));
+
+  const estSmall = calculateAdaptiveTime(smallRegions, 'easy', 90_000);
+  const estLarge = calculateAdaptiveTime(largeRegions, 'hard', 120_000);
+
+  assert.ok(estSmall.totalSeconds >= 45 && estSmall.totalSeconds <= 600);
+  assert.ok(estLarge.totalSeconds > estSmall.totalSeconds, 'More regions should grant higher suggested completion time');
+  assert.ok(estLarge.complexityBonusSeconds > estSmall.complexityBonusSeconds);
+});
+
+test('getTimerWarningLevel signals warning and critical thresholds accurately', () => {
+  assert.equal(getTimerWarningLevel(120, 160), 'normal');
+  assert.equal(getTimerWarningLevel(30, 160), 'warning');
+  assert.equal(getTimerWarningLevel(12, 160), 'critical');
+});
+

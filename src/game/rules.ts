@@ -1,4 +1,4 @@
-import type { RegionData, ColorSwatch, ColorSchemeType, PaintAction, GameStats } from '../types/game.ts';
+import type { RegionData, ColorSwatch, ColorSchemeType, GameDifficulty } from '../types/game.ts';
 import { areColorsEqual, isWarmHue, isCoolHue, rgbToHsv, hexToRgb } from './colorMath.ts';
 
 export const SCORING = {
@@ -9,6 +9,97 @@ export const SCORING = {
   COMPLETION_BONUS: 500,
   PERFECT_BONUS: 1000,
 };
+
+export const TIMER_CONFIG = {
+  BASE_SECONDS_PER_REGION: {
+    easy: 3.8,
+    medium: 3.2,
+    hard: 2.8,
+  } as Record<GameDifficulty, number>,
+  SETUP_BUFFER_SECONDS: {
+    easy: 18,
+    medium: 20,
+    hard: 25,
+  } as Record<GameDifficulty, number>,
+  CORRECT_STREAK_BONUS_SECS: 2,
+  WRONG_MOVE_PENALTY_SECS: 4,
+  MIN_TIME_SECONDS: 45,
+  MAX_TIME_SECONDS: 600,
+};
+
+export interface AdaptiveTimeEstimate {
+  totalSeconds: number;
+  baseSeconds: number;
+  complexityBonusSeconds: number;
+  secondsPerRegion: number;
+  smallRegionCount: number;
+}
+
+/**
+ * Calculates a fair, adaptive suggested completion time based on:
+ * - Actual region count
+ * - Region complexity (small/intricate regions that demand finer targeting)
+ * - Difficulty tier and palette diversity
+ */
+export function calculateAdaptiveTime(
+  regions: RegionData[],
+  difficulty: GameDifficulty,
+  totalCanvasPixels = 100_000
+): AdaptiveTimeEstimate {
+  const count = regions.length;
+  if (count === 0) {
+    return {
+      totalSeconds: 120,
+      baseSeconds: 120,
+      complexityBonusSeconds: 0,
+      secondsPerRegion: 0,
+      smallRegionCount: 0,
+    };
+  }
+
+  const secsPerRegion = TIMER_CONFIG.BASE_SECONDS_PER_REGION[difficulty] ?? 3.2;
+  const setupBuffer = TIMER_CONFIG.SETUP_BUFFER_SECONDS[difficulty] ?? 20;
+
+  const baseSeconds = Math.round(setupBuffer + count * secsPerRegion);
+
+  // Small/intricate regions (< 0.5% of canvas area) require slightly more precision
+  const smallThreshold = Math.max(80, totalCanvasPixels * 0.005);
+  const smallRegionCount = regions.filter(r => r.pixelCount < smallThreshold).length;
+  const distinctColors = new Set(regions.map(r => r.targetColorIndex)).size;
+
+  const complexityBonusSeconds = Math.round(
+    smallRegionCount * 1.1 + Math.max(0, distinctColors - 3) * 4
+  );
+
+  const rawTotal = baseSeconds + complexityBonusSeconds;
+  // Round to nearest 5 seconds for crisp HUD readability
+  const rounded = Math.round(rawTotal / 5) * 5;
+  const totalSeconds = Math.max(
+    TIMER_CONFIG.MIN_TIME_SECONDS,
+    Math.min(TIMER_CONFIG.MAX_TIME_SECONDS, rounded)
+  );
+
+  return {
+    totalSeconds,
+    baseSeconds,
+    complexityBonusSeconds,
+    secondsPerRegion: secsPerRegion,
+    smallRegionCount,
+  };
+}
+
+export type TimerWarningLevel = 'normal' | 'warning' | 'critical';
+
+export function getTimerWarningLevel(
+  remainingSeconds: number,
+  initialTotalSeconds: number
+): TimerWarningLevel {
+  if (initialTotalSeconds <= 0) return 'normal';
+  const ratio = remainingSeconds / initialTotalSeconds;
+  if (remainingSeconds <= 15 || ratio <= 0.12) return 'critical';
+  if (remainingSeconds <= 35 || ratio <= 0.25) return 'warning';
+  return 'normal';
+}
 
 export interface EvaluationResult {
   status: 'correct' | 'compatible' | 'incorrect';
@@ -22,12 +113,11 @@ export interface EvaluationResult {
 export function evaluateMove(
   region: RegionData,
   selectedColorHex: string,
-  palette: ColorSwatch[],
+  _palette: ColorSwatch[],
   scheme: ColorSchemeType
 ): EvaluationResult {
   const targetHex = region.targetColorHex;
 
-  // 1. Exact or near-identical color match
   if (areColorsEqual(selectedColorHex, targetHex, 20)) {
     return {
       status: 'correct',
@@ -36,7 +126,6 @@ export function evaluateMove(
     };
   }
 
-  // 2. Scheme-compatible alternative check
   const selectedRgb = hexToRgb(selectedColorHex);
   const selectedHsv = rgbToHsv(selectedRgb);
   const targetRgb = hexToRgb(targetHex);
@@ -70,7 +159,6 @@ export function evaluateMove(
     }
   }
 
-  // 3. Incorrect color selection
   let guidance = 'Incorrect color choice for this region.';
   if (scheme === 'warm' && !isWarmHue(selectedHsv.h)) {
     guidance = 'Notice: This is a cool hue, but the active puzzle uses a Warm harmony scheme!';
@@ -87,36 +175,23 @@ export function evaluateMove(
   };
 }
 
-/**
- * Calculates current progress percentage (0 - 100).
- */
 export function calculateProgress(regions: RegionData[]): number {
   if (regions.length === 0) return 0;
   const filled = regions.filter(r => r.isCorrect).length;
   return Math.round((filled / regions.length) * 100);
 }
 
-/**
- * Checks if the entire puzzle has been successfully completed.
- */
 export function checkCompletion(regions: RegionData[]): boolean {
   if (regions.length === 0) return false;
   return regions.every(r => r.isCorrect);
 }
 
-/**
- * Provides an uncompleted region hint, prioritizing the largest unfilled regions.
- */
 export function findHintRegion(regions: RegionData[]): RegionData | null {
   const unfilled = regions.filter(r => !r.isCorrect);
   if (unfilled.length === 0) return null;
-  // Pick the unfilled region with highest pixel count (prominent area)
   return [...unfilled].sort((a, b) => b.pixelCount - a.pixelCount)[0];
 }
 
-/**
- * Calculates final score including bonuses.
- */
 export function calculateFinalScore(stats: {
   baseScore: number;
   mistakes: number;
@@ -134,9 +209,6 @@ export function calculateFinalScore(stats: {
   return Math.max(0, final);
 }
 
-/**
- * Helper to update game stats safely without negative scores.
- */
 export function updateScore(currentScore: number, delta: number): number {
   return Math.max(0, currentScore + delta);
 }
